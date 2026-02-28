@@ -14,10 +14,25 @@ const VIP_PRICE = Number(process.env.VIP_PRICE || 10000);
 const WEBAPP_URL = process.env.WEBAPP_URL || "";
 const MINIAPP_PORT = Number(process.env.MINIAPP_PORT || 3000);
 
+function isHttpsUrl(value) {
+  if (!value) return false;
+  try {
+    const u = new URL(String(value));
+    return u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const WEBAPP_URL_SAFE = isHttpsUrl(WEBAPP_URL) ? WEBAPP_URL : "";
+
 if (!BOT_TOKEN) throw new Error("Missing BOT_TOKEN in .env");
 if (!CHANNEL_ID) throw new Error("Missing CHANNEL_ID in .env");
 
 const bot = new Bot(BOT_TOKEN);
+if (WEBAPP_URL && !WEBAPP_URL_SAFE) {
+  console.warn(`WEBAPP_URL "${WEBAPP_URL}" is not HTTPS. Telegram Web App button will be disabled.`);
+}
 const DATA_DIR = path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const LISTINGS_FILE = path.join(DATA_DIR, "listings.json");
@@ -83,6 +98,8 @@ const BANNED_PATTERNS = [
 const M = {
   ru: {
     btn_new: "➕ Новое объявление",
+    btn_continue: "📝 Продолжить черновик",
+    btn_drafts: "🗂 Черновики",
     btn_my: "📦 Мои объявления",
     btn_help: "ℹ️ Помощь",
     btn_lang: "🌐 Язык",
@@ -115,11 +132,19 @@ const M = {
     welcome:
       "Добро пожаловать в маркет-бот.\n\n1) Создайте объявление\n2) Бот проверит его автоматически\n3) Если нужно, отправит модератору\n4) Одобренные объявления публикуются в канале",
     help:
-      "Команды:\n/menu\n/new\n/my\n/feed\n/favorites\n/profile\n/notify\n/stats\n/subscribe\n/subscriptions\n/unsubscribe\n/deals\n/wallet\n/buyvip\n/topup\n/lang\n/cancel\n/skipphoto",
+      "Команды:\n/menu\n/new\n/continue\n/drafts\n/my\n/feed\n/favorites\n/profile\n/notify\n/stats\n/subscribe\n/subscriptions\n/unsubscribe\n/deals\n/wallet\n/buyvip\n/topup\n/lang\n/cancel\n/skipphoto",
     menu_text:
       "Пользовательское меню:\n• Подать и управлять объявлениями\n• Смотреть ленту\n• Избранное и подписки\n• Кошелек и VIP\n• Безопасные сделки\n• Профиль и статистика",
     creating: "Начинаем создание объявления.",
     cancelled: "Создание объявления отменено.",
+    continued: "Продолжаем черновик #{id}.",
+    no_draft_to_continue: "Активных черновиков нет. Используйте /new.",
+    draft_exists_prompt: "У вас уже есть активный черновик #{id}. Продолжить его или создать новый?",
+    btn_continue_current: "▶️ Продолжить",
+    btn_create_new: "➕ Новый черновик",
+    drafts_header: "Ваши черновики:",
+    drafts_empty: "Черновиков нет.",
+    draft_deleted: "Черновик удален.",
     nothing_to_skip: "Сейчас нечего пропускать.",
     draft_missing: "Черновик не найден.",
     no_listings: "У вас пока нет объявлений.",
@@ -193,6 +218,8 @@ const M = {
   },
   uz: {
     btn_new: "➕ Yangi e'lon",
+    btn_continue: "📝 Qoralamani davom ettirish",
+    btn_drafts: "🗂 Qoralamalar",
     btn_my: "📦 Mening e'lonlarim",
     btn_help: "ℹ️ Yordam",
     btn_lang: "🌐 Til",
@@ -225,11 +252,19 @@ const M = {
     welcome:
       "Market botga xush kelibsiz.\n\n1) E'lon yarating\n2) Bot avtomatik tekshiradi\n3) Zarur bo'lsa moderatsiyaga yuboradi\n4) Tasdiqlangan e'lon kanalga chiqadi",
     help:
-      "Buyruqlar:\n/menu\n/new\n/my\n/feed\n/favorites\n/profile\n/notify\n/stats\n/subscribe\n/subscriptions\n/unsubscribe\n/deals\n/wallet\n/buyvip\n/topup\n/lang\n/cancel\n/skipphoto",
+      "Buyruqlar:\n/menu\n/new\n/continue\n/drafts\n/my\n/feed\n/favorites\n/profile\n/notify\n/stats\n/subscribe\n/subscriptions\n/unsubscribe\n/deals\n/wallet\n/buyvip\n/topup\n/lang\n/cancel\n/skipphoto",
     menu_text:
       "Foydalanuvchi menyusi:\n• E'lon berish va boshqarish\n• Lentani ko'rish\n• Saralangan va obunalar\n• Hamyon va VIP\n• Xavfsiz bitimlar\n• Profil va statistika",
     creating: "E'lon yaratishni boshlaymiz.",
     cancelled: "E'lon yaratish bekor qilindi.",
+    continued: "#{id} qoralama davom ettirilmoqda.",
+    no_draft_to_continue: "Faol qoralama yo'q. /new dan foydalaning.",
+    draft_exists_prompt: "Sizda faol #{id} qoralama bor. Uni davom ettirasizmi yoki yangisini yaratasizmi?",
+    btn_continue_current: "▶️ Davom ettirish",
+    btn_create_new: "➕ Yangi qoralama",
+    drafts_header: "Qoralamalaringiz:",
+    drafts_empty: "Qoralamalar yo'q.",
+    draft_deleted: "Qoralama o'chirildi.",
     nothing_to_skip: "Hozir o'tkazib yuboradigan bosqich yo'q.",
     draft_missing: "Qoralama topilmadi.",
     no_listings: "Sizda hali e'lonlar yo'q.",
@@ -455,10 +490,61 @@ function createDraft(owner) {
   return draft;
 }
 
+function latestDraftByOwner(ownerId) {
+  const drafts = loadListings()
+    .items.filter((x) => Number(x.ownerId) === Number(ownerId) && x.status === LISTING_STATUSES.DRAFT)
+    .sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0));
+  return drafts[0] || null;
+}
+
 function getPhotoIds(listing) {
   if (Array.isArray(listing.photoFileIds)) return listing.photoFileIds.filter(Boolean);
   if (listing.photoFileId) return [listing.photoFileId];
   return [];
+}
+
+function draftStepFromListing(listing) {
+  if (!listing?.title) return "TITLE";
+  if (!listing?.description) return "DESCRIPTION";
+  if (!(listing?.categoryId || listing?.category)) return "CATEGORY";
+  if (!listing?.price) return "PRICE";
+  if (!(listing?.conditionId || listing?.condition)) return "CONDITION";
+  if (!listing?.location) return "LOCATION";
+  if (!(listing?.deliveryId || listing?.delivery)) return "DELIVERY";
+  if (!listing?.contacts) return "CONTACTS";
+  return "PREVIEW";
+}
+
+function draftStepLabel(step, lang) {
+  const l = safeLang(lang);
+  if (l === "uz") {
+    const map = {
+      TITLE: "sarlavha",
+      DESCRIPTION: "tavsif",
+      CATEGORY: "kategoriya",
+      PRICE: "narx",
+      CONDITION: "holat",
+      LOCATION: "joylashuv",
+      DELIVERY: "yetkazish",
+      CONTACTS: "kontakt",
+      PHOTO: "rasm",
+      PREVIEW: "ko'rib chiqish",
+    };
+    return map[step] || step;
+  }
+  const map = {
+    TITLE: "название",
+    DESCRIPTION: "описание",
+    CATEGORY: "категория",
+    PRICE: "цена",
+    CONDITION: "состояние",
+    LOCATION: "локация",
+    DELIVERY: "доставка",
+    CONTACTS: "контакты",
+    PHOTO: "фото",
+    PREVIEW: "предпросмотр",
+  };
+  return map[step] || step;
 }
 
 function getChannelMessageIds(listing) {
@@ -578,6 +664,9 @@ function listingText(listing, lang, opts = { withModeration: false }) {
 function mainKeyboard(lang) {
   const kb = new Keyboard()
     .text(t(lang, "btn_new"))
+    .text(t(lang, "btn_continue"))
+    .text(t(lang, "btn_drafts"))
+    .row()
     .text(t(lang, "btn_my"))
     .row()
     .text(t(lang, "btn_feed"))
@@ -595,7 +684,7 @@ function mainKeyboard(lang) {
     .text(t(lang, "btn_help"))
     .text(t(lang, "btn_menu"))
     .resized();
-  if (WEBAPP_URL) kb.row().webApp(t(lang, "btn_app"), WEBAPP_URL);
+  if (WEBAPP_URL_SAFE) kb.row().webApp(t(lang, "btn_app"), WEBAPP_URL_SAFE);
   return kb;
 }
 
@@ -622,6 +711,48 @@ function conditionKeyboard(lang) {
 
 function deliveryKeyboard(lang) {
   return buildGridKeyboard("del", DELIVERIES, safeLang(lang), 1);
+}
+
+const EDITABLE_STEPS = ["TITLE", "DESCRIPTION", "CATEGORY", "PRICE", "CONDITION", "LOCATION", "DELIVERY", "CONTACTS", "PHOTO"];
+
+const EDIT_STEP_LABELS = {
+  ru: {
+    TITLE: "Название",
+    DESCRIPTION: "Описание",
+    CATEGORY: "Категория",
+    PRICE: "Цена",
+    CONDITION: "Состояние",
+    LOCATION: "Локация",
+    DELIVERY: "Доставка",
+    CONTACTS: "Контакты",
+    PHOTO: "Фото",
+  },
+  uz: {
+    TITLE: "Sarlavha",
+    DESCRIPTION: "Tavsif",
+    CATEGORY: "Kategoriya",
+    PRICE: "Narx",
+    CONDITION: "Holat",
+    LOCATION: "Joylashuv",
+    DELIVERY: "Yetkazish",
+    CONTACTS: "Kontakt",
+    PHOTO: "Rasm",
+  },
+};
+
+function editStepLabel(step, lang) {
+  const l = safeLang(lang);
+  return EDIT_STEP_LABELS[l]?.[step] || step;
+}
+
+function previewActionKeyboard(listing, lang) {
+  const kb = new InlineKeyboard().text(t(lang, "btn_submit"), `submit:${listing.id}`).row();
+  EDITABLE_STEPS.forEach((step, i) => {
+    kb.text(`✏️ ${editStepLabel(step, lang)}`, `edit:${listing.id}:${step}`);
+    if ((i + 1) % 2 === 0) kb.row();
+  });
+  kb.row().text(t(lang, "btn_restart"), `restart:${listing.id}`).text(t(lang, "btn_cancel"), `cancel:${listing.id}`);
+  return kb;
 }
 
 function nextStep(step) {
@@ -677,11 +808,7 @@ function evaluateAutoModeration(listing) {
 }
 
 async function sendPreview(ctx, listing, lang) {
-  const kb = new InlineKeyboard()
-    .text(t(lang, "btn_submit"), `submit:${listing.id}`)
-    .row()
-    .text(t(lang, "btn_restart"), `restart:${listing.id}`)
-    .text(t(lang, "btn_cancel"), `cancel:${listing.id}`);
+  const kb = previewActionKeyboard(listing, lang);
   const caption = `${t(lang, "preview_title")}:\n\n${listingText(listing, lang)}`;
   const photos = getPhotoIds(listing);
   if (photos.length > 1) {
@@ -979,12 +1106,76 @@ async function processSubmission(ctx, listing) {
   await ctx.reply(t(lang, "submitted_auto"), { reply_markup: mainKeyboard(lang) });
 }
 
-async function beginCreation(ctx, user) {
+async function startNewDraftCreation(ctx, user) {
   const lang = user.lang;
   const draft = createDraft(ctx.from);
   updateUserState(user.id, { step: "TITLE", draftId: draft.id });
   await ctx.reply(t(lang, "creating"), { reply_markup: mainKeyboard(lang) });
   await promptByStep(ctx, lang, "TITLE");
+}
+
+async function beginCreation(ctx, user) {
+  const lang = user.lang;
+  const draft = latestDraftByOwner(user.id);
+  if (!draft) return startNewDraftCreation(ctx, user);
+  const kb = new InlineKeyboard()
+    .text(t(lang, "btn_continue_current"), `new:continue:${draft.id}`)
+    .row()
+    .text(t(lang, "btn_create_new"), "new:create");
+  await ctx.reply(t(lang, "draft_exists_prompt", { id: draft.id }), { reply_markup: kb });
+}
+
+async function continueCreation(ctx, user) {
+  const lang = user.lang;
+  const draft = latestDraftByOwner(user.id);
+  if (!draft) return ctx.reply(t(lang, "no_draft_to_continue"));
+  const step = draftStepFromListing(draft);
+  updateUserState(user.id, { step, draftId: draft.id });
+  await ctx.reply(t(lang, "continued", { id: draft.id }), { reply_markup: mainKeyboard(lang) });
+  if (step === "PREVIEW") {
+    await sendPreview(ctx, draft, lang);
+    return;
+  }
+  await promptByStep(ctx, lang, step);
+}
+
+async function continueCreationById(ctx, user, draftId) {
+  const lang = user.lang;
+  const draft = findListingById(Number(draftId));
+  if (!draft || Number(draft.ownerId) !== Number(user.id) || draft.status !== LISTING_STATUSES.DRAFT) {
+    return ctx.reply(t(lang, "draft_missing"));
+  }
+  const step = draftStepFromListing(draft);
+  updateUserState(user.id, { step, draftId: draft.id });
+  await ctx.reply(t(lang, "continued", { id: draft.id }), { reply_markup: mainKeyboard(lang) });
+  if (step === "PREVIEW") {
+    await sendPreview(ctx, draft, lang);
+    return;
+  }
+  await promptByStep(ctx, lang, step);
+}
+
+function draftSummaryText(draft, lang) {
+  const step = draftStepFromListing(draft);
+  const stepText = step === "PREVIEW" ? (safeLang(lang) === "uz" ? "Yuborishga tayyor" : "Готов к отправке") : `${safeLang(lang) === "uz" ? "Keyingi qadam" : "Следующий шаг"}: ${draftStepLabel(step, lang)}`;
+  const title = String(draft.title || (safeLang(lang) === "uz" ? "Nomsiz" : "Без названия"));
+  const price = draft.price ? formatMoney(draft.price, lang) : "-";
+  const updated = String(draft.updatedAt || draft.createdAt || "").replace("T", " ").slice(0, 16);
+  return `#${draft.id} | ${title}\n${stepText}\n${safeLang(lang) === "uz" ? "Narx" : "Цена"}: ${price} | ${safeLang(lang) === "uz" ? "Yangilangan" : "Обновлен"}: ${updated}`;
+}
+
+async function sendDrafts(ctx, user) {
+  const lang = user.lang;
+  const drafts = loadListings()
+    .items.filter((x) => Number(x.ownerId) === Number(user.id) && x.status === LISTING_STATUSES.DRAFT)
+    .sort((a, b) => Date.parse(b.updatedAt || b.createdAt || 0) - Date.parse(a.updatedAt || a.createdAt || 0));
+
+  if (!drafts.length) return ctx.reply(t(lang, "drafts_empty"));
+  await ctx.reply(t(lang, "drafts_header"));
+  for (const draft of drafts.slice(0, 12)) {
+    const kb = new InlineKeyboard().text("▶️ Открыть", `dr:open:${draft.id}`).text("🗑", `dr:del:${draft.id}`);
+    await ctx.reply(draftSummaryText(draft, lang), { reply_markup: kb });
+  }
 }
 
 async function sendMyListings(ctx, user) {
@@ -1110,8 +1301,8 @@ bot.command("menu", async (ctx) => {
 
 bot.command("app", async (ctx) => {
   const user = ensureUserState(ctx.from);
-  if (!WEBAPP_URL) return ctx.reply("Mini App URL не настроен. Добавьте WEBAPP_URL в .env");
-  const kb = new InlineKeyboard().webApp(t(user.lang, "btn_app"), WEBAPP_URL);
+  if (!WEBAPP_URL_SAFE) return ctx.reply("Mini App URL должен быть HTTPS. Для локалки используйте туннель (например, ngrok).");
+  const kb = new InlineKeyboard().webApp(t(user.lang, "btn_app"), WEBAPP_URL_SAFE);
   await ctx.reply(t(user.lang, "menu_text"), { reply_markup: kb });
 });
 
@@ -1123,6 +1314,16 @@ bot.command("lang", async (ctx) => {
 bot.command("new", async (ctx) => {
   const user = ensureUserState(ctx.from);
   await beginCreation(ctx, user);
+});
+
+bot.command("continue", async (ctx) => {
+  const user = ensureUserState(ctx.from);
+  await continueCreation(ctx, user);
+});
+
+bot.command("drafts", async (ctx) => {
+  const user = ensureUserState(ctx.from);
+  await sendDrafts(ctx, user);
 });
 
 bot.command("cancel", async (ctx) => {
@@ -1315,6 +1516,51 @@ bot.on("callback_query:data", async (ctx) => {
   if (data === "noop") {
     await ctx.answerCallbackQuery();
     return;
+  }
+
+  if (data.startsWith("new:")) {
+    const [, action, rawId] = data.split(":");
+    if (action === "continue") {
+      const id = Number(rawId);
+      await ctx.answerCallbackQuery();
+      await continueCreationById(ctx, user, id);
+      return;
+    }
+    if (action === "create") {
+      await ctx.answerCallbackQuery();
+      await startNewDraftCreation(ctx, user);
+      return;
+    }
+  }
+
+  if (data.startsWith("dr:")) {
+    const [, action, rawId] = data.split(":");
+    const id = Number(rawId);
+    const draft = findListingById(id);
+    if (!draft || Number(draft.ownerId) !== Number(user.id) || draft.status !== LISTING_STATUSES.DRAFT) {
+      await ctx.answerCallbackQuery(t(lang, "draft_missing"));
+      return;
+    }
+
+    if (action === "open") {
+      await ctx.answerCallbackQuery();
+      await continueCreationById(ctx, user, id);
+      return;
+    }
+
+    if (action === "del") {
+      updateListing(id, (item) => ({
+        ...item,
+        status: LISTING_STATUSES.REJECTED,
+        moderatorComment: "Draft deleted by owner",
+        updatedAt: new Date().toISOString(),
+      }));
+      await ctx.answerCallbackQuery(t(lang, "draft_deleted"));
+      try {
+        await ctx.editMessageText(`${draftSummaryText(draft, lang)}\n\n${t(lang, "draft_deleted")}`);
+      } catch {}
+      return;
+    }
   }
 
   if (data.startsWith("post:")) {
@@ -1600,6 +1846,20 @@ bot.on("callback_query:data", async (ctx) => {
     return;
   }
 
+  if (data.startsWith("edit:")) {
+    const [, rawId, rawStep] = data.split(":");
+    const id = Number(rawId);
+    const step = String(rawStep || "");
+    const listing = findListingById(id);
+    if (!listing || listing.ownerId !== user.id) return ctx.answerCallbackQuery(t(lang, "draft_missing"));
+    if (listing.status !== LISTING_STATUSES.DRAFT) return ctx.answerCallbackQuery(t(lang, "already_processed"));
+    if (!EDITABLE_STEPS.includes(step)) return ctx.answerCallbackQuery();
+    updateUserState(user.id, { step, draftId: id });
+    await ctx.answerCallbackQuery();
+    await promptByStep(ctx, lang, step);
+    return;
+  }
+
   if (data.startsWith("restart:")) {
     const id = Number(data.split(":")[1]);
     const listing = findListingById(id);
@@ -1691,6 +1951,8 @@ bot.on("message:text", async (ctx) => {
   const text = (ctx.message.text || "").trim();
 
   if (text === t(lang, "btn_new")) return beginCreation(ctx, user);
+  if (text === t(lang, "btn_continue")) return continueCreation(ctx, user);
+  if (text === t(lang, "btn_drafts")) return sendDrafts(ctx, user);
   if (text === t(lang, "btn_my")) return sendMyListings(ctx, user);
   if (text === t(lang, "btn_feed")) return sendFeed(ctx, user);
   if (text === t(lang, "btn_favorites")) return sendFavorites(ctx, user);
@@ -1704,8 +1966,8 @@ bot.on("message:text", async (ctx) => {
     return ctx.reply(updated.notificationsEnabled === false ? t(l, "notifications_off") : t(l, "notifications_on"));
   }
   if (text === t(lang, "btn_app")) {
-    if (!WEBAPP_URL) return ctx.reply("Mini App URL не настроен. Добавьте WEBAPP_URL в .env");
-    const kb = new InlineKeyboard().webApp(t(lang, "btn_app"), WEBAPP_URL);
+    if (!WEBAPP_URL_SAFE) return ctx.reply("Mini App URL должен быть HTTPS. Для локалки используйте туннель (например, ngrok).");
+    const kb = new InlineKeyboard().webApp(t(lang, "btn_app"), WEBAPP_URL_SAFE);
     return ctx.reply(t(lang, "menu_text"), { reply_markup: kb });
   }
   if (text === t(lang, "btn_menu")) return ctx.reply(t(lang, "menu_text"), { reply_markup: mainKeyboard(lang) });
@@ -1891,20 +2153,159 @@ function readBody(req) {
   });
 }
 
-function serializeListingShort(x, lang) {
+function listingPulse(listing, lang) {
+  const stats = { posts: 0, contactClicks: 0, favorites: 0, escrowRequests: 0, ...(listing.stats || {}) };
+  const hotScore = Number(stats.contactClicks || 0) + Number(stats.favorites || 0) * 1.5 + Number(stats.escrowRequests || 0) * 3;
+  const ageHours = Math.max(0, (Date.now() - Date.parse(listing.createdAt || new Date().toISOString())) / (1000 * 60 * 60));
+  if (hotScore >= 10) return { hotScore, type: "hot", label: safeLang(lang) === "uz" ? "Trendda" : "Хит в ленте" };
+  if (ageHours <= 24 && hotScore >= 4) return { hotScore, type: "hot", label: safeLang(lang) === "uz" ? "Tez javob" : "Быстрый отклик" };
+  if (ageHours >= 72 && hotScore <= 1 && listing.status === LISTING_STATUSES.PUBLISHED) {
+    return { hotScore, type: "cold", label: safeLang(lang) === "uz" ? "Ko'tarish kerak" : "Нужен bump" };
+  }
+  if (listing.status === LISTING_STATUSES.PUBLISHED) return { hotScore, type: "stable", label: safeLang(lang) === "uz" ? "Barqaror" : "Стабильно" };
+  return { hotScore, type: "neutral", label: safeLang(lang) === "uz" ? "Kuzatuvda" : "В наблюдении" };
+}
+
+function serializeListingShort(x, lang, viewerId = null) {
+  const stats = { posts: 0, contactClicks: 0, favorites: 0, escrowRequests: 0, ...(x.stats || {}) };
+  const isMine = Number(viewerId) === Number(x.ownerId);
+  const isPublished = x.status === LISTING_STATUSES.PUBLISHED;
+  const pulse = listingPulse(x, lang);
   return {
     id: x.id,
     title: x.title,
+    description: x.description || null,
     status: x.status,
     statusLabel: statusLabel(x.status, lang),
     price: formatMoney(x.price, lang),
+    priceRaw: Number(x.price || 0),
     location: x.location,
+    ownerId: x.ownerId,
+    ownerName: x.ownerFullName || x.ownerUsername || null,
     createdAt: x.createdAt,
+    updatedAt: x.updatedAt,
+    promotedUntil: x.promotedUntil || null,
+    isFavorite: viewerId ? isFavorite(viewerId, x.id) : false,
+    hotScore: pulse.hotScore,
+    pulseType: pulse.type,
+    pulseLabel: pulse.label,
+    stats,
     can: {
-      bump: x.status === LISTING_STATUSES.PUBLISHED || x.status === LISTING_STATUSES.HIDDEN,
-      hide: x.status === LISTING_STATUSES.PUBLISHED,
-      delete: x.status !== LISTING_STATUSES.DELETED,
-      vip: x.status === LISTING_STATUSES.PUBLISHED || x.status === LISTING_STATUSES.HIDDEN,
+      bump: isMine && (x.status === LISTING_STATUSES.PUBLISHED || x.status === LISTING_STATUSES.HIDDEN),
+      hide: isMine && x.status === LISTING_STATUSES.PUBLISHED,
+      delete: isMine && x.status !== LISTING_STATUSES.DELETED,
+      vip: isMine && (x.status === LISTING_STATUSES.PUBLISHED || x.status === LISTING_STATUSES.HIDDEN),
+      favorite: !isMine && isPublished,
+      contact: !isMine && isPublished,
+      deal: !isMine && isPublished,
+    },
+  };
+}
+
+function csvEscape(value) {
+  const raw = String(value ?? "");
+  return `"${raw.replace(/"/g, "\"\"")}"`;
+}
+
+function listingsCsv(items, lang) {
+  const header = [
+    "id",
+    "title",
+    "status",
+    "price",
+    "location",
+    "createdAt",
+    "posts",
+    "contactClicks",
+    "favorites",
+    "escrowRequests",
+    "hotScore",
+    "pulse",
+  ];
+  const rows = items.map((x) => {
+    const stats = { posts: 0, contactClicks: 0, favorites: 0, escrowRequests: 0, ...(x.stats || {}) };
+    const pulse = listingPulse(x, lang);
+    return [
+      x.id,
+      x.title || "",
+      x.status || "",
+      formatMoney(x.price, lang),
+      x.location || "",
+      x.createdAt || "",
+      stats.posts || 0,
+      stats.contactClicks || 0,
+      stats.favorites || 0,
+      stats.escrowRequests || 0,
+      pulse.hotScore.toFixed(1),
+      pulse.label,
+    ]
+      .map((v) => csvEscape(v))
+      .join(",");
+  });
+  return [header.join(","), ...rows].join("\n");
+}
+
+function miniInsights(ownerId, lang) {
+  const mine = loadListings().items.filter((x) => Number(x.ownerId) === Number(ownerId) && x.status !== LISTING_STATUSES.DELETED);
+  const published = mine.filter((x) => x.status === LISTING_STATUSES.PUBLISHED);
+  const enriched = mine.map((x) => {
+    const stats = { posts: 0, contactClicks: 0, favorites: 0, escrowRequests: 0, ...(x.stats || {}) };
+    const pulse = listingPulse(x, lang);
+    return { ...x, stats, hotScore: pulse.hotScore, pulseLabel: pulse.label, pulseType: pulse.type };
+  });
+  enriched.sort((a, b) => b.hotScore - a.hotScore);
+  const top = enriched.slice(0, 3).map((x) => ({ id: x.id, title: x.title || "-", hotScore: x.hotScore, pulseLabel: x.pulseLabel, status: x.status }));
+  const weak = published.filter((x) => listingPulse(x, lang).type === "cold").slice(0, 3).map((x) => x.id);
+  const recommendations = [];
+  if (weak.length) recommendations.push((safeLang(lang) === "uz" ? "Ko'taring: " : "Поднимите: ") + weak.map((id) => `#${id}`).join(", "));
+  if (!published.length && mine.length) recommendations.push(safeLang(lang) === "uz" ? "Faol e'lon yo'q, birini qayta chop eting" : "Нет активных объявлений, поднимите скрытые");
+  if (!mine.length) recommendations.push(safeLang(lang) === "uz" ? "Yangi e'lon yarating" : "Создайте первое объявление");
+  return {
+    totals: {
+      all: mine.length,
+      published: published.length,
+      hot: published.filter((x) => listingPulse(x, lang).type === "hot").length,
+      cold: published.filter((x) => listingPulse(x, lang).type === "cold").length,
+    },
+    top,
+    recommendations,
+  };
+}
+
+function dealCanAction(deal, userId, action) {
+  if (action === "accept" || action === "reject") return userId === deal.sellerId && deal.status === "REQUESTED";
+  if (action === "paid") return userId === deal.buyerId && deal.status === "ACCEPTED";
+  if (action === "done") return userId === deal.sellerId && deal.status === "PAID";
+  return false;
+}
+
+function dealStatusLabel(status, lang) {
+  const key = String(status || "").toUpperCase();
+  if (key === "REQUESTED") return safeLang(lang) === "uz" ? "So'rov yuborilgan" : "Запрос отправлен";
+  if (key === "ACCEPTED") return safeLang(lang) === "uz" ? "Qabul qilingan" : "Принята";
+  if (key === "REJECTED") return safeLang(lang) === "uz" ? "Rad etilgan" : "Отклонена";
+  if (key === "PAID") return safeLang(lang) === "uz" ? "To'langan" : "Оплачена";
+  if (key === "COMPLETED") return safeLang(lang) === "uz" ? "Yakunlangan" : "Завершена";
+  return status || "-";
+}
+
+function serializeDealShort(deal, lang, viewerId) {
+  const listing = findListingById(deal.listingId);
+  return {
+    id: deal.id,
+    listingId: deal.listingId,
+    listingTitle: listing?.title || "-",
+    listingPrice: listing ? formatMoney(listing.price, lang) : "-",
+    status: deal.status || "REQUESTED",
+    statusLabel: dealStatusLabel(deal.status, lang),
+    role: Number(viewerId) === Number(deal.sellerId) ? "seller" : "buyer",
+    createdAt: deal.createdAt || null,
+    completedAt: deal.completedAt || null,
+    can: {
+      accept: dealCanAction(deal, viewerId, "accept"),
+      reject: dealCanAction(deal, viewerId, "reject"),
+      paid: dealCanAction(deal, viewerId, "paid"),
+      done: dealCanAction(deal, viewerId, "done"),
     },
   };
 }
@@ -2038,7 +2439,7 @@ function startMiniAppServer() {
           items = all.filter((x) => fav.includes(x.id) && x.status === LISTING_STATUSES.PUBLISHED).reverse();
         } else items = all.filter((x) => x.ownerId === tgUser.id).reverse();
         const total = items.length;
-        const slice = items.slice(page * limit, page * limit + limit).map((x) => serializeListingShort(x, lang));
+        const slice = items.slice(page * limit, page * limit + limit).map((x) => serializeListingShort(x, lang, tgUser.id));
         return sendJson(res, 200, { items: slice, page, total, hasNext: (page + 1) * limit < total });
       }
 
@@ -2046,9 +2447,148 @@ function startMiniAppServer() {
         return sendJson(res, 200, { items: Array.isArray(user.subscriptions) ? user.subscriptions : [] });
       }
 
+      if (pathname === "/api/subscription/remove" && req.method === "POST") {
+        const body = await readBody(req);
+        const id = Number(body.id);
+        if (!Number.isFinite(id)) return sendJson(res, 400, { error: "bad_id" });
+        const updated = updateUser(tgUser.id, (u) => ({
+          ...u,
+          subscriptions: (Array.isArray(u.subscriptions) ? u.subscriptions : []).filter((x) => Number(x.id) !== id),
+        }));
+        return sendJson(res, 200, { ok: true, items: Array.isArray(updated.subscriptions) ? updated.subscriptions : [] });
+      }
+
+      if (pathname === "/api/subscription/add" && req.method === "POST") {
+        const body = await readBody(req);
+        const q = String(body.q || "").trim();
+        const city = String(body.city || "").trim();
+        const maxPriceRaw = String(body.maxPrice || "").trim();
+        const maxPriceNum = Number(maxPriceRaw);
+        const maxPrice = maxPriceRaw ? (Number.isFinite(maxPriceNum) ? maxPriceNum : null) : null;
+        if (!q && !city && maxPrice === null) return sendJson(res, 400, { error: "empty_subscription" });
+        const updated = updateUser(tgUser.id, (u) => {
+          const seq = Number(u.subSeq || 1);
+          const list = Array.isArray(u.subscriptions) ? [...u.subscriptions] : [];
+          list.push({ id: seq, q, city, maxPrice, createdAt: new Date().toISOString() });
+          return { ...u, subSeq: seq + 1, subscriptions: list };
+        });
+        const items = Array.isArray(updated.subscriptions) ? updated.subscriptions : [];
+        return sendJson(res, 200, { ok: true, item: items[items.length - 1] || null, items });
+      }
+
+      if (pathname === "/api/deals" && req.method === "GET") {
+        const items = loadEscrows()
+          .items
+          .filter((x) => Number(x.buyerId) === Number(tgUser.id) || Number(x.sellerId) === Number(tgUser.id))
+          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
+          .map((x) => serializeDealShort(x, lang, tgUser.id));
+        return sendJson(res, 200, { items });
+      }
+
+      if (pathname === "/api/insights" && req.method === "GET") {
+        return sendJson(res, 200, miniInsights(tgUser.id, lang));
+      }
+
+      if (pathname === "/api/deal/action" && req.method === "POST") {
+        const body = await readBody(req);
+        const dealId = Number(body.dealId);
+        const action = String(body.action || "").toLowerCase();
+        if (!Number.isFinite(dealId)) return sendJson(res, 400, { error: "bad_id" });
+        const escrows = loadEscrows();
+        const idx = escrows.items.findIndex((x) => Number(x.id) === dealId);
+        if (idx === -1) return sendJson(res, 404, { error: "not_found" });
+        const deal = escrows.items[idx];
+        if (!dealCanAction(deal, tgUser.id, action)) return sendJson(res, 400, { error: "not_allowed" });
+
+        if (action === "accept") {
+          deal.status = "ACCEPTED";
+          saveEscrows(escrows);
+          const kb = new InlineKeyboard().text("✅ Оплатил", `esc:paid:${deal.id}`);
+          try {
+            await bot.api.sendMessage(deal.buyerId, `Сделка #${deal.id} принята продавцом`, { reply_markup: kb });
+          } catch {}
+          return sendJson(res, 200, { ok: true, deal: serializeDealShort(deal, lang, tgUser.id) });
+        }
+
+        if (action === "reject") {
+          deal.status = "REJECTED";
+          saveEscrows(escrows);
+          try {
+            await bot.api.sendMessage(deal.buyerId, `Сделка #${deal.id} отклонена продавцом`);
+          } catch {}
+          return sendJson(res, 200, { ok: true, deal: serializeDealShort(deal, lang, tgUser.id) });
+        }
+
+        if (action === "paid") {
+          deal.status = "PAID";
+          saveEscrows(escrows);
+          const kb = new InlineKeyboard().text("✅ Товар передан", `esc:done:${deal.id}`);
+          try {
+            await bot.api.sendMessage(deal.sellerId, `Покупатель отметил оплату по сделке #${deal.id}`, { reply_markup: kb });
+          } catch {}
+          return sendJson(res, 200, { ok: true, deal: serializeDealShort(deal, lang, tgUser.id) });
+        }
+
+        if (action === "done") {
+          deal.status = "COMPLETED";
+          deal.completedAt = new Date().toISOString();
+          saveEscrows(escrows);
+          try {
+            await bot.api.sendMessage(deal.buyerId, `Сделка #${deal.id} завершена ✅`);
+          } catch {}
+          return sendJson(res, 200, { ok: true, deal: serializeDealShort(deal, lang, tgUser.id) });
+        }
+
+        return sendJson(res, 400, { error: "unknown_action" });
+      }
+
       if (pathname === "/api/notify/toggle" && req.method === "POST") {
         const updated = updateUser(tgUser.id, (u) => ({ ...u, notificationsEnabled: u.notificationsEnabled === false ? true : false }));
         return sendJson(res, 200, { notificationsEnabled: updated.notificationsEnabled !== false });
+      }
+
+      if (pathname === "/api/listing/interact" && req.method === "POST") {
+        const body = await readBody(req);
+        const listingId = Number(body.listingId);
+        const action = String(body.action || "");
+        if (!Number.isFinite(listingId)) return sendJson(res, 400, { error: "bad_id" });
+        const listing = findListingById(listingId);
+        if (!listing || listing.status !== LISTING_STATUSES.PUBLISHED) return sendJson(res, 400, { error: "not_available" });
+        if (Number(listing.ownerId) === Number(tgUser.id)) return sendJson(res, 400, { error: "self_listing" });
+
+        if (action === "favorite") {
+          const updatedUser = toggleFavorite(tgUser.id, listingId);
+          const liked = Array.isArray(updatedUser.favorites) && updatedUser.favorites.includes(listingId);
+          incrementListingStats(listingId, "favorites", liked ? 1 : -1);
+          return sendJson(res, 200, { ok: true, isFavorite: liked });
+        }
+
+        if (action === "contact") {
+          incrementListingStats(listingId, "contactClicks", 1);
+          return sendJson(res, 200, { ok: true, contacts: listing.contacts || "-" });
+        }
+
+        if (action === "deal") {
+          const escrows = loadEscrows();
+          const eid = escrows.seq++;
+          escrows.items.push({
+            id: eid,
+            listingId,
+            buyerId: tgUser.id,
+            sellerId: listing.ownerId,
+            status: "REQUESTED",
+            createdAt: new Date().toISOString(),
+          });
+          saveEscrows(escrows);
+          incrementListingStats(listingId, "escrowRequests", 1);
+          const kb = new InlineKeyboard().text("✅ Принять", `esc:accept:${eid}`).text("❌ Отклонить", `esc:reject:${eid}`);
+          try {
+            await bot.api.sendMessage(listing.ownerId, `Запрос безопасной сделки #${eid} по объявлению #${listingId}`, { reply_markup: kb });
+          } catch {}
+          return sendJson(res, 200, { ok: true, dealId: eid });
+        }
+
+        return sendJson(res, 400, { error: "unknown_action" });
       }
 
       if (pathname === "/api/listing/action" && req.method === "POST") {
@@ -2058,7 +2598,40 @@ function startMiniAppServer() {
         if (!Number.isFinite(listingId)) return sendJson(res, 400, { error: "bad_id" });
         const result = await miniActionByOwner(tgUser.id, action, listingId);
         if (!result.ok) return sendJson(res, 400, { error: result.error });
-        return sendJson(res, 200, { ok: true, listing: serializeListingShort(result.listing, lang) });
+        return sendJson(res, 200, { ok: true, listing: serializeListingShort(result.listing, lang, tgUser.id) });
+      }
+
+      if (pathname === "/api/listing/bulk-action" && req.method === "POST") {
+        const body = await readBody(req);
+        const action = String(body.action || "");
+        if (!["bump", "hide", "delete"].includes(action)) return sendJson(res, 400, { error: "bad_action" });
+        const idsRaw = Array.isArray(body.listingIds) ? body.listingIds : [];
+        const listingIds = [...new Set(idsRaw.map((x) => Number(x)).filter((x) => Number.isFinite(x)))];
+        if (!listingIds.length) return sendJson(res, 400, { error: "empty_ids" });
+        const maxBatch = 20;
+        const batch = listingIds.slice(0, maxBatch);
+        let success = 0;
+        let failed = 0;
+        const errors = [];
+        for (const listingId of batch) {
+          const result = await miniActionByOwner(tgUser.id, action, listingId);
+          if (result.ok) success += 1;
+          else {
+            failed += 1;
+            errors.push({ listingId, error: result.error || "failed" });
+          }
+        }
+        return sendJson(res, 200, { ok: true, success, failed, errors, processed: batch.length });
+      }
+
+      if (pathname === "/api/listings/export.csv" && req.method === "GET") {
+        const items = loadListings().items.filter((x) => Number(x.ownerId) === Number(tgUser.id));
+        const csv = listingsCsv(items, lang);
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename=\"mbozor-listings-${tgUser.id}.csv\"`);
+        res.end(csv);
+        return;
       }
 
       if (pathname === "/api/health") return sendJson(res, 200, { ok: true });

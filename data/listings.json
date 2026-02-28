@@ -1,5 +1,5 @@
 {
-  "seq": 7,
+  "seq": 10,
   "items": [
     {
       "id": 1,
@@ -149,6 +149,114 @@
       "moderationMeta": null,
       "createdAt": "2026-02-27T10:44:47.552Z",
       "updatedAt": "2026-02-27T10:44:56.606Z"
+    },
+    {
+      "id": 7,
+      "ownerId": 931341783,
+      "ownerUsername": "maheyev",
+      "ownerFullName": "М",
+      "ownerLang": "ru",
+      "title": null,
+      "description": null,
+      "categoryId": null,
+      "price": null,
+      "conditionId": null,
+      "location": null,
+      "deliveryId": null,
+      "contacts": null,
+      "photoFileIds": [],
+      "photoFileId": null,
+      "status": "DRAFT",
+      "moderatorComment": null,
+      "channelMessageIds": [],
+      "channelMessageId": null,
+      "moderationMeta": null,
+      "ctaVariant": "B",
+      "stats": {
+        "posts": 0,
+        "contactClicks": 0,
+        "favorites": 0,
+        "escrowRequests": 0
+      },
+      "promotedUntil": null,
+      "vipPinnedMessageId": null,
+      "createdAt": "2026-02-28T03:54:56.979Z",
+      "updatedAt": "2026-02-28T03:54:56.981Z"
+    },
+    {
+      "id": 8,
+      "ownerId": 931341783,
+      "ownerUsername": "maheyev",
+      "ownerFullName": "М",
+      "ownerLang": "ru",
+      "title": "Велосипед",
+      "description": "В отличном состоянии. Садись и езжай",
+      "categoryId": "hobby",
+      "price": "1200000",
+      "conditionId": "like_new",
+      "location": "Самарканд",
+      "deliveryId": "pickup",
+      "contacts": "andrei",
+      "photoFileIds": [
+        "AgACAgIAAxkBAAIBGmmicAJugssjoyPmaoGDn2XtMXkfAAI3Emsb0dgRSZiK9LLmc4dDAQADAgADeQADOgQ"
+      ],
+      "photoFileId": "AgACAgIAAxkBAAIBGmmicAJugssjoyPmaoGDn2XtMXkfAAI3Emsb0dgRSZiK9LLmc4dDAQADAgADeQADOgQ",
+      "status": "PUBLISHED",
+      "moderatorComment": null,
+      "channelMessageIds": [
+        15
+      ],
+      "channelMessageId": 15,
+      "moderationMeta": {
+        "action": "approve",
+        "reason": "Автопроверка пройдена"
+      },
+      "ctaVariant": "A",
+      "stats": {
+        "posts": 1,
+        "contactClicks": 0,
+        "favorites": 0,
+        "escrowRequests": 0
+      },
+      "promotedUntil": null,
+      "vipPinnedMessageId": null,
+      "createdAt": "2026-02-28T04:30:27.517Z",
+      "updatedAt": "2026-02-28T04:33:19.253Z"
+    },
+    {
+      "id": 9,
+      "ownerId": 931341783,
+      "ownerUsername": "maheyev",
+      "ownerFullName": "М",
+      "ownerLang": "ru",
+      "title": "1221312312",
+      "description": "312у3к4е5н6кге7ншдщоолшргнпавысчфяыЯАВПРОНЛГДШ",
+      "categoryId": "kids",
+      "price": "350000000",
+      "conditionId": "new",
+      "location": "SAMARQAND",
+      "deliveryId": "both",
+      "contacts": "@username",
+      "photoFileIds": [
+        "AgACAgIAAxkBAANRaaFyn0zx1QU0Ek-cwNtPFel596MAAvoSaxvtQxFJNgvZZF2aYp4BAAMCAAN5AAM6BA"
+      ],
+      "photoFileId": "AgACAgIAAxkBAANRaaFyn0zx1QU0Ek-cwNtPFel596MAAvoSaxvtQxFJNgvZZF2aYp4BAAMCAAN5AAM6BA",
+      "status": "REJECTED",
+      "moderatorComment": "Canceled by owner",
+      "channelMessageIds": [],
+      "channelMessageId": null,
+      "moderationMeta": null,
+      "ctaVariant": "B",
+      "stats": {
+        "posts": 0,
+        "contactClicks": 0,
+        "favorites": 0,
+        "escrowRequests": 0
+      },
+      "promotedUntil": null,
+      "vipPinnedMessageId": null,
+      "createdAt": "2026-02-28T06:02:54.039Z",
+      "updatedAt": "2026-02-28T06:03:09.828Z"
     }
   ]
 }

@@ -6,33 +6,101 @@
     <title>mBozor Mini App</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
-    <div class="bg-orb bg-orb-a"></div>
-    <div class="bg-orb bg-orb-b"></div>
+    <div class="bg-grid"></div>
+    <div class="bg-glow bg-glow-a"></div>
+    <div class="bg-glow bg-glow-b"></div>
+
     <main class="app">
-      <header class="hero">
-        <p class="eyebrow">mBozor</p>
-        <h1>Mini App</h1>
-        <p id="hello" class="muted">Загрузка профиля...</p>
+      <header class="hero card-shell">
+        <div>
+          <p class="eyebrow">mBozor</p>
+          <h1>Умный кабинет продавца</h1>
+          <p id="hello" class="muted">Загрузка профиля...</p>
+        </div>
+        <div class="hero-actions">
+          <button id="notifyBtn" class="btn ghost" type="button">Уведомления</button>
+          <button id="refreshBtn" class="btn" type="button">Обновить</button>
+        </div>
       </header>
 
       <section id="cards" class="cards"></section>
+
+      <section class="controls card-shell">
+        <input id="searchInput" class="input" type="search" placeholder="Поиск по названию, описанию, городу" />
+        <div class="control-row">
+          <select id="sortSelect" class="select">
+            <option value="new">Сначала новые</option>
+            <option value="priceDesc">Сначала дороже</option>
+            <option value="priceAsc">Сначала дешевле</option>
+            <option value="hot">По интересу</option>
+          </select>
+          <select id="statusSelect" class="select">
+            <option value="all">Все статусы</option>
+            <option value="PUBLISHED">Опубликовано</option>
+            <option value="HIDDEN">Скрыто</option>
+            <option value="PENDING">На проверке</option>
+            <option value="REJECTED">Отклонено</option>
+            <option value="DELETED">Удалено</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button id="resetFiltersBtn" class="btn ghost" type="button">Сбросить фильтры</button>
+          <button id="exportCsvBtn" class="btn gold" type="button">Экспорт CSV</button>
+        </div>
+      </section>
+
+      <section class="card-shell insights-wrap">
+        <h3 class="title">Аналитика и подсказки</h3>
+        <div id="insights" class="insights"></div>
+      </section>
 
       <nav class="tabs">
         <button data-tab="my" class="tab active">Мои</button>
         <button data-tab="feed" class="tab">Лента</button>
         <button data-tab="favorites" class="tab">Избранное</button>
         <button data-tab="subs" class="tab">Подписки</button>
+        <button data-tab="deals" class="tab">Сделки</button>
       </nav>
+
+      <section id="bulkBar" class="bulk-bar card-shell hidden">
+        <div id="bulkCount" class="muted">Выбрано: 0</div>
+        <div class="actions">
+          <button class="btn" data-bulk="bump" type="button">🚀 Поднять</button>
+          <button class="btn" data-bulk="hide" type="button">🙈 Скрыть</button>
+          <button class="btn warn" data-bulk="delete" type="button">🗑 Удалить</button>
+          <button id="bulkClearBtn" class="btn ghost" type="button">Очистить</button>
+        </div>
+      </section>
+
+      <section id="subComposer" class="sub-composer card-shell hidden">
+        <h3 class="title">Новая подписка</h3>
+        <div class="template-row">
+          <button class="btn ghost" data-template="iphone|ташкент|8000000" type="button">iPhone / Ташкент</button>
+          <button class="btn ghost" data-template="ps5||9000000" type="button">PS5 до 9м</button>
+          <button class="btn ghost" data-template="аренда||" type="button">Аренда</button>
+        </div>
+        <div class="control-row">
+          <input id="subQ" class="input" type="text" placeholder="Что искать (например: iphone)" />
+          <input id="subCity" class="input" type="text" placeholder="Город (например: ташкент)" />
+        </div>
+        <div class="control-row">
+          <input id="subMaxPrice" class="input" type="number" min="0" step="1" placeholder="Максимальная цена" />
+          <button id="addSubBtn" class="btn ok" type="button">Добавить подписку</button>
+        </div>
+      </section>
 
       <section id="content" class="content"></section>
       <div id="pager" class="pager"></div>
+      <div id="toast" class="toast" aria-live="polite"></div>
     </main>
     <script src="./app.js"></script>
   </body>
-  </html>
-
+</html>

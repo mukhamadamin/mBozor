@@ -37,6 +37,22 @@ npm install
 npm start
 ```
 
+## Mini App on Vercel
+Current repo runs Telegram bot + Mini App API in `index.ts` (long-running process).  
+Vercel is used here for Mini App hosting, and `/api/*` is proxied to your running backend.
+
+1. Keep bot backend running on VPS/Render/Railway with HTTPS (example: `https://bot-api.example.com`).
+2. Deploy this repo to Vercel.
+3. In Vercel Project Settings -> Environment Variables, add:
+   - `BACKEND_BASE_URL=https://bot-api.example.com`
+4. After deploy, copy Vercel URL (example: `https://mbozor.vercel.app`) and set:
+   - `WEBAPP_URL=https://mbozor.vercel.app` in backend `.env`
+5. Restart backend so bot keyboard uses new Mini App URL.
+
+Notes:
+- `ngrok/cloudflared` are not required with this setup.
+- Backend must stay outside Vercel because bot polling + local JSON storage are not suited for serverless runtime.
+
 ## Commands
 - `/start`
 - `/new`
