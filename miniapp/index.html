@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>mBozor Mini App</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div class="bg-orb bg-orb-a"></div>
+    <div class="bg-orb bg-orb-b"></div>
+    <main class="app">
+      <header class="hero">
+        <p class="eyebrow">mBozor</p>
+        <h1>Mini App</h1>
+        <p id="hello" class="muted">Загрузка профиля...</p>
+      </header>
+
+      <section id="cards" class="cards"></section>
+
+      <nav class="tabs">
+        <button data-tab="my" class="tab active">Мои</button>
+        <button data-tab="feed" class="tab">Лента</button>
+        <button data-tab="favorites" class="tab">Избранное</button>
+        <button data-tab="subs" class="tab">Подписки</button>
+      </nav>
+
+      <section id="content" class="content"></section>
+      <div id="pager" class="pager"></div>
+    </main>
+    <script src="./app.js"></script>
+  </body>
+  </html>
+
